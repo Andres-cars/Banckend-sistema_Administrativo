@@ -88,9 +88,9 @@ export function elitismo(poblacion, cantidadElite = 2) {
  * Al terminar la evolución, si quedan conflictos, prueba intercambiar el día y bloque
  * de cada clase con las demás clases del curso y conserva el cambio que más los reduzca.
  */
-export function reparar(chromosome, disponibilidades = [], clasesOcupadas = [], maxPasadas = 20) {
+export function reparar(chromosome, disponibilidades = [], clasesOcupadas = [], maxPasadas = 20, reglas = {}) {
   const c = chromosome;
-  calcularFitness(c, disponibilidades, clasesOcupadas);
+  calcularFitness(c, disponibilidades, clasesOcupadas, reglas);
   const swap = (a, b) => {
     [a.dia, b.dia] = [b.dia, a.dia];
     [a.horaInicio, b.horaInicio] = [b.horaInicio, a.horaInicio];
@@ -103,12 +103,12 @@ export function reparar(chromosome, disponibilidades = [], clasesOcupadas = [], 
       for (let j = 0; j < c.clases.length; j++) {
         if (i === j) continue;
         swap(c.clases[i], c.clases[j]);
-        const f = calcularFitness(c, disponibilidades, clasesOcupadas);
+        const f = calcularFitness(c, disponibilidades, clasesOcupadas, reglas);
         if (f > mejorFit) { mejorFit = f; mejorJ = j; }
         swap(c.clases[i], c.clases[j]);
       }
       if (mejorJ >= 0) { swap(c.clases[i], c.clases[mejorJ]); mejora = true; }
-      calcularFitness(c, disponibilidades, clasesOcupadas);
+      calcularFitness(c, disponibilidades, clasesOcupadas, reglas);
     }
     if (!mejora) break;
   }

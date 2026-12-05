@@ -25,11 +25,20 @@ Horario.init(
       type: DataTypes.STRING(150),
       allowNull: false,
     },
-    // ✅ A2.5 / HU-14: escenario del horario (por ahora todos 'General')
+    // ✅ HU-14: escenario ('General' o 'Sin <materia>'), versión y autor
     escenario: {
       type: DataTypes.STRING(50),
       allowNull: false,
       defaultValue: 'General',
+    },
+    version: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: false,
+      defaultValue: 1,
+    },
+    usuario_id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: true,
     },
     generado_automaticamente: {
       type: DataTypes.BOOLEAN,

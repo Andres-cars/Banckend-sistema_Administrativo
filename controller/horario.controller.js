@@ -7,9 +7,9 @@ const historial = new HistorialService(); // ✅ RN-12
 // 🧬 Generar horario (sin guardar)
 export const generar = async (req, res) => {
   try {
-    const { periodoId = 1, jornadaId = 1, cursoId = null  } = req.body;
+    const { periodoId = 1, jornadaId = 1, cursoId = null, escenario = null } = req.body;
 
-    const resultado = await horarioService.generar(periodoId, jornadaId, cursoId);
+    const resultado = await horarioService.generar(periodoId, jornadaId, cursoId, escenario);
 
     return res.json({
       success: true,
@@ -29,11 +29,11 @@ export const generar = async (req, res) => {
 // ✅ HU-12: validar un horario ajustado a mano (no guarda)
 export const validar = async (req, res) => {
   try {
-    const { periodoId, cursoId, clases } = req.body;
+    const { periodoId, cursoId, clases, escenario = null } = req.body;
     if (!cursoId || !Array.isArray(clases)) {
       return res.status(400).json({ success: false, message: 'Curso y clases son obligatorios' });
     }
-    const data = await horarioService.validar(periodoId, cursoId, clases);
+    const data = await horarioService.validar(periodoId, cursoId, clases, escenario);
     return res.json({ success: true, data });
   } catch (error) {
     console.error('❌ Error al validar horario:', error.message);
@@ -44,13 +44,13 @@ export const validar = async (req, res) => {
 // 💾 Guardar horario (✅ HU-12: valida antes de guardar y registra los ajustes manuales)
 export const guardar = async (req, res) => {
   try {
-    const { periodoId, jornadaId, nombre, clases, cursoId = null, ajustesManuales = 0 } = req.body;
+    const { periodoId, jornadaId, nombre, clases, cursoId = null, ajustesManuales = 0, escenario = null } = req.body;
 
     if (!nombre || !clases || !Array.isArray(clases)) {
       return res.status(400).json({ success: false, message: 'Nombre y clases son obligatorios' });
     }
 
-    const resultado = await horarioService.guardar(periodoId, jornadaId, nombre, clases, cursoId);
+    const resultado = await horarioService.guardar(periodoId, jornadaId, nombre, clases, cursoId, escenario, req.user?.id);
 
     // ✅ RN-12: registrar en el historial, indicando los ajustes manuales (HU-12)
     const ajustes = Number(ajustesManuales) || 0;
@@ -59,7 +59,9 @@ export const guardar = async (req, res) => {
       tabla: 'horarios',
       registroId: resultado.id,
       accion: 'CREAR',
-      descripcion: `Guardó el ${resultado.nombre} como borrador (${resultado.totalClases} clases` +
+      descripcion: `Guardó el ${resultado.nombre}` +
+        (resultado.escenario !== 'General' ? ` · ${resultado.escenario}` : '') +
+        ` (v${resultado.version}) como borrador (${resultado.totalClases} clases` +
         (ajustes ? `, ${ajustes} ${ajustes === 1 ? 'ajuste manual' : 'ajustes manuales'})` : ')'),
     });
 

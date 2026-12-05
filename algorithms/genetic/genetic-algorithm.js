@@ -15,14 +15,16 @@ export async function generarHorario(opciones = {}) {
     tasaMutacion = 0.05,
     fitnessMinimo = 95,
     maxIntentos = 5,
+    escenario: opcionesEscenario = null, // ✅ HU-14: { quitarAsignaturaId, reemplazoAsignaturaId }
   } = opciones;
 
   console.log('🧬 Iniciando Algoritmo Genético...');
   if (cursoId) console.log(`📚 Curso específico ID: ${cursoId}`);
 
   // 1. Cargar datos
-    const { cargas, aulas, disponibilidades, bloques, tipoEducacion, seccion, clasesOcupadas } = 
-    await cargarDatos(periodoId, jornadaId, cursoId);
+  const { cargas, aulas, disponibilidades, bloques, tipoEducacion, seccion, clasesOcupadas, escenario, maxHorasDia } =
+    await cargarDatos(periodoId, jornadaId, cursoId, opcionesEscenario);
+  const reglas = { maxHorasDia }; // ✅ HU-14
 
   if (cargas.length === 0) {
     throw new Error('No hay cargas horarias registradas para este curso');
@@ -62,7 +64,7 @@ export async function generarHorario(opciones = {}) {
       poblacion.push(generarIndividuoAleatorio(cargas, dias, bloques, aulaIds));
     }
     for (const ind of poblacion) {
-      calcularFitness(ind, disponibilidades, clasesOcupadas);
+      calcularFitness(ind, disponibilidades, clasesOcupadas, reglas);
     }
 
     let mejorIntento = null;
@@ -95,8 +97,8 @@ export async function generarHorario(opciones = {}) {
         const hijo1Mutado = mutar(hijo1, tasaMutacion, dias, bloques, aulaIds);
         const hijo2Mutado = mutar(hijo2, tasaMutacion, dias, bloques, aulaIds);
 
-        calcularFitness(hijo1Mutado, disponibilidades, clasesOcupadas);
-        calcularFitness(hijo2Mutado, disponibilidades, clasesOcupadas);
+        calcularFitness(hijo1Mutado, disponibilidades, clasesOcupadas, reglas);
+        calcularFitness(hijo2Mutado, disponibilidades, clasesOcupadas, reglas);
 
         nuevaPoblacion.push(hijo1Mutado);
         if (nuevaPoblacion.length < tamañoPoblacion) nuevaPoblacion.push(hijo2Mutado);
@@ -107,7 +109,7 @@ export async function generarHorario(opciones = {}) {
 
         // Reparación final: intercambios que eliminan conflictos y, si se puede, los cruces RB-03
     if (mejorIntento.fitness < 100) {
-      reparar(mejorIntento, disponibilidades, clasesOcupadas);
+      reparar(mejorIntento, disponibilidades, clasesOcupadas, 20, reglas);
       console.log(`🔧 Intento ${intento} tras reparación: Conflictos = ${mejorIntento.conflictos}`);
     }
 
@@ -142,7 +144,8 @@ export async function generarHorario(opciones = {}) {
     completo,
     seccion,   
     avisos,    
-       bloques,   // ✅ HU-12: filas de la tabla de ajuste manual
+       escenario, // ✅ HU-14: { nombre, quitar, reemplazo }
+    bloques,   // ✅ HU-12: filas de la tabla de ajuste manual
     clases: mejorGlobal.clases.map(c => ({
       ...c,
       asignatura: nombreAsignatura.get(c.cargaHorariaId) || '',   // ✅ HU-12: para mostrar en la tabla

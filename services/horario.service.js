@@ -16,13 +16,14 @@ import { sequelize } from '../config/database.js';
 class HorarioService {
 
   // 🧬 Generar horario con algoritmo genético
-  async generar(periodoId, jornadaId, cursoId = null) {
+  async generar(periodoId, jornadaId, cursoId = null, escenario = null) {
     console.log('🧬 Generando horario...');
 
     const resultado = await generarHorario({
       periodoId,
       jornadaId,
-      cursoId, 
+      cursoId,
+      escenario, // ✅ HU-14: null = General · { quitarAsignaturaId, reemplazoAsignaturaId }
       tamañoPoblacion: 100,
       generaciones: 500,
       tasaCruce: 0.8,
@@ -39,21 +40,21 @@ class HorarioService {
 
   // 💾 Guardar horario en la base de datos
     // ✅ HU-12: validar un horario ajustado a mano (no guarda nada)
-  async validar(periodoId, cursoId, clases) {
-    const r = await validarHorario({ periodoId, cursoId, clases });
+  async validar(periodoId, cursoId, clases, escenario = null) {
+    const r = await validarHorario({ periodoId, cursoId, clases, escenario });
     const { clases: _omitidas, ...resumen } = r;   // al navegador solo le interesa el resultado
     return resumen;
   }
 
   // 💾 Guardar horario (✅ HU-12: valida SIEMPRE en el servidor antes de guardar)
-  async guardar(periodoId, jornadaId, nombre, clases, cursoId = null) {
+  async guardar(periodoId, jornadaId, nombre, clases, cursoId = null, escenario = null, usuarioId = null) {
     // Si el navegador no envía el curso, se obtiene de la primera clase
     if (!cursoId && clases.length) {
       const carga = await CargaHoraria.findByPk(clases[0].cargaHorariaId);
       cursoId = carga?.curso_id;
     }
 
-    const validacion = await validarHorario({ periodoId, cursoId, clases });
+    const validacion = await validarHorario({ periodoId, cursoId, clases, escenario });
     if (!validacion.valido) {
       const error = new Error(`No se puede guardar: el horario tiene ${validacion.conflictos} cruce(s) o error(es).`);
       error.status = 409;
@@ -61,12 +62,28 @@ class HorarioService {
       throw error;
     }
 
+    const nombreEscenario = validacion.escenario?.nombre || 'General';
+
     const transaccion = await sequelize.transaction();
     try {
+      // ✅ HU-14: versión = cuántos horarios tuvo antes este curso en este periodo y escenario + 1
+      const previos = await DetalleHorario.findAll({
+        attributes: ['horario_id'],
+        include: [
+          { model: CargaHoraria, as: 'carga_horaria', attributes: [], where: { curso_id: cursoId } },
+          { model: Horario, as: 'horario', attributes: [], where: { periodo_id: periodoId, escenario: nombreEscenario } },
+        ],
+        transaction: transaccion,
+      });
+      const version = new Set(previos.map((p) => p.horario_id)).size + 1;
+
       const horario = await Horario.create({
         periodo_id: periodoId,
         jornada_id: jornadaId,
         nombre,
+        escenario: nombreEscenario, // ✅ HU-14
+        version,                    // ✅ HU-14
+        usuario_id: usuarioId,      // ✅ HU-14: autor
         generado_automaticamente: true,
         estado: true,
       }, { transaction: transaccion });
@@ -84,7 +101,7 @@ class HorarioService {
       await DetalleHorario.bulkCreate(detalles, { transaction: transaccion });
       await transaccion.commit();
 
-      return { id: horario.id, nombre: horario.nombre, totalClases: detalles.length };
+      return { id: horario.id, nombre: horario.nombre, totalClases: detalles.length, escenario: nombreEscenario, version };
     } catch (error) {
       await transaccion.rollback();
       throw error;

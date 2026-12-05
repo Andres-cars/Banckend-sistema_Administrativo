@@ -3,7 +3,8 @@ const PENALIZACION_DURA = 100;
 const PENALIZACION_BLANDA = 10;
 const MAX_PAUSA = 30; // minutos: el receso (20 o 30 min) no rompe la continuidad
 
-export function calcularFitness(chromosome, disponibilidades = [], clasesOcupadas = []) {
+export function calcularFitness(chromosome, disponibilidades = [], clasesOcupadas = [], reglas = {}) {
+  const maxHorasDia = reglas.maxHorasDia || {}; // ✅ HU-14: { asignaturaId: 3 } para la materia de reemplazo
   let penalizaciones = 0;
   let conflictos = 0;
 
@@ -63,8 +64,9 @@ export function calcularFitness(chromosome, disponibilidades = [], clasesOcupada
   for (const key in grupos) {
     const g = grupos[key];
     if (g.length < 2) continue;
-    // RB-02: máximo 2 horas de la misma asignatura en un día
-    if (g.length > 2) penalizaciones += PENALIZACION_BLANDA * (g.length - 2);
+    // RB-02: máximo 2 horas de la misma asignatura en un día (✅ HU-14: 3 para la materia de reemplazo)
+    const limite = maxHorasDia[g[0].asignaturaId] || 2;
+    if (g.length > limite) penalizaciones += PENALIZACION_BLANDA * (g.length - limite);
     // RB-01: las horas del mismo día van seguidas (se admite el receso entre ellas)
     const orden = g.map(c => [horaAMinutos(c.horaInicio), horaAMinutos(c.horaFin)]).sort((x, y) => x[0] - y[0]);
     for (let k = 1; k < orden.length; k++) {
