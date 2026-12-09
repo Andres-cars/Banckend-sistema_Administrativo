@@ -48,6 +48,18 @@ export async function generarHorario(opciones = {}) {
     throw new Error(`Faltan bloques horarios. Capacidad: ${capacidadSemanal}, Requeridas: ${horasRequeridas}`);
   }
 
+  // ✅ HU-14: revisión rápida antes de evolucionar. Si a un docente no le alcanzan
+  // los bloques libres de la semana (por sus clases en otros cursos), ningún
+  // horario puede salir sin conflictos: se avisa de inmediato en vez de esperar.
+  const faltantes = revisarHorasLibresDocentes(cargas, dias, bloques, disponibilidades, clasesOcupadas);
+  if (faltantes.length) {
+    const f = faltantes[0];
+    const extra = escenario?.reemplazo?.docente === f.docente
+      ? ' Elige otra materia de reemplazo cuyo docente tenga más horas libres.'
+      : '';
+    throw new Error(`${f.docente} necesita ${f.horas} h en este curso, pero solo tiene ${f.libres} bloque(s) libre(s) en la semana (ya da clases en otros cursos a esas horas).${extra}`);
+  }
+
   const aulaIds = aulas.map(a => a.id);
 
   // 2 y 3. Evolución con reintentos: si un intento termina con conflictos,
@@ -86,6 +98,9 @@ export async function generarHorario(opciones = {}) {
       if (mejorActual.fitness >= 100) break;
       if (mejorActual.fitness > mejorFitnessVisto) { mejorFitnessVisto = mejorActual.fitness; sinMejora = 0; } else sinMejora++;
       if (mejorActual.conflictos === 0 && sinMejora >= 100) break;
+      // ✅ HU-14: si lleva 150 generaciones estancado (aunque tenga conflictos), pasa al
+      // siguiente intento; así la generación no se demora más de lo que espera la pantalla
+      if (sinMejora >= 150) break;
 
       const nuevaPoblacion = elitismo(poblacion, 2);
 
@@ -193,4 +208,39 @@ function generarIndividuoAleatorio(cargas, dias, bloques, aulaIds) {
   }
 
   return new Chromosome(clases);
+}
+
+// ✅ HU-14: cuenta los bloques de la semana en que cada docente del curso está libre
+// (sin clase dura en otro curso y dentro de su disponibilidad) y devuelve los que no alcanzan
+function revisarHorasLibresDocentes(cargas, dias, bloques, disponibilidades = [], clasesOcupadas = []) {
+  const aMin = h => { if (!h) return 0; const [a, b] = String(h).split(':').map(Number); return a * 60 + b; };
+  const porDocente = new Map();
+  for (const c of cargas) {
+    const d = porDocente.get(c.docente_id) || {
+      docente: c.docente ? `${c.docente.nombres} ${c.docente.apellidos}` : `Docente ${c.docente_id}`,
+      horas: 0,
+    };
+    d.horas += c.horas_semanales || 0;
+    porDocente.set(c.docente_id, d);
+  }
+
+  const faltantes = [];
+  for (const [docenteId, d] of porDocente) {
+    let libres = 0;
+    for (const dia of dias) {
+      for (const b of bloques) {
+        const ini = aMin(b.inicio), fin = aMin(b.fin);
+        const ocupado = clasesOcupadas.some(o =>
+          !o.cruceBlando && o.docenteId === docenteId && o.dia === dia &&
+          ini < aMin(o.horaFin) && aMin(o.horaInicio) < fin);
+        if (ocupado) continue;
+        const disponible = disponibilidades.length === 0 || disponibilidades.some(x =>
+          x.docenteId === docenteId && x.dia === dia &&
+          ini >= aMin(x.horaInicio) && fin <= aMin(x.horaFin));
+        if (disponible) libres++;
+      }
+    }
+    if (libres < d.horas) faltantes.push({ ...d, libres });
+  }
+  return faltantes;
 }
