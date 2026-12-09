@@ -4,6 +4,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { testConnection } from './config/database.js';
 import { syncDatabase } from './models/index.js';
+import { CORS_ORIGIN } from './config/config.js';
 
 // IMPORTAR RUTAS
 import authRoutes from './router/auth.routes.js';
@@ -26,7 +27,7 @@ const PORT = process.env.PORT || 3000;
 // ============================================
 // MIDDLEWARES
 // ============================================
-app.use(cors());
+app.use(cors({ origin: CORS_ORIGIN })); // ✅ A3.1 (SEG-10): solo el frontend
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

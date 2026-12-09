@@ -12,8 +12,15 @@ export const DB_DATABASE = process.env.DB_DATABASE || 'gestion_academica';
 export const DB_USERNAME = process.env.DB_USERNAME || 'root';
 export const DB_PASSWORD = process.env.DB_PASSWORD || '';
 
-export const TOKEN_KEY = process.env.TOKEN_KEY || 'secret';
+// ✅ A3.1 (SEG-10): sin clave de respaldo en el código; el servidor no arranca sin TOKEN_KEY
+if (!process.env.TOKEN_KEY) {
+  throw new Error('Falta TOKEN_KEY en el archivo .env');
+}
+export const TOKEN_KEY = process.env.TOKEN_KEY;
 export const JWT_EXPIRES = process.env.JWT_EXPIRES || '8h';
+
+// ✅ A3.1 (SEG-10): origen permitido para CORS (dirección del frontend)
+export const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:4200';
 
 // ✅ Chatbot híbrido (OpenAI)
 export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
@@ -22,4 +29,4 @@ export const CHATBOT_TIMEOUT_MS = Number(process.env.CHATBOT_TIMEOUT_MS || 15000
 export const OPENAI_TEMPERATURE = process.env.OPENAI_TEMPERATURE !== undefined && process.env.OPENAI_TEMPERATURE !== ''
   ? Number(process.env.OPENAI_TEMPERATURE) : null;
 
-  export const OPENAI_REASONING_EFFORT = process.env.OPENAI_REASONING_EFFORT || '';
+export const OPENAI_REASONING_EFFORT = process.env.OPENAI_REASONING_EFFORT || '';

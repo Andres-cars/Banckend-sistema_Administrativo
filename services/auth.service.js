@@ -4,6 +4,8 @@ import { TOKEN_KEY, JWT_EXPIRES } from '../config/config.js';
 import Usuario from '../models/usuario.model.js';
 import Role from '../models/role.model.js';
 
+export const MENSAJE_CREDENCIALES = 'Usuario o contraseña incorrectos';
+
 class AuthService {
   
   // 🔐 Login
@@ -14,14 +16,10 @@ class AuthService {
       include: [{ model: Role, as: 'rol' }],
     });
 
-    if (!user) {
-      throw new Error('Usuario no encontrado');
-    }
-
-    // Verificar contraseña
-    const isValid = await user.comparePassword(password);
-    if (!isValid) {
-      throw new Error('Contraseña incorrecta');
+    
+    const isValid = user ? await user.comparePassword(password) : false;
+    if (!user || !isValid) {
+      throw new Error(MENSAJE_CREDENCIALES);
     }
 
     // Generar token JWT
