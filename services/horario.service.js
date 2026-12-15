@@ -12,6 +12,7 @@ import Usuario from '../models/usuario.model.js';
 import PeriodoAcademico from '../models/periodoAcademico.model.js';
 import Jornada from '../models/jornada.model.js';
 import { sequelize } from '../config/database.js';
+import { nombreCurso } from '../utils/curso.js';
 
 class HorarioService {
 
@@ -23,7 +24,7 @@ class HorarioService {
       periodoId,
       jornadaId,
       cursoId,
-      escenario, // ✅ HU-14: null = General · { quitarAsignaturaId, reemplazoAsignaturaId }
+      escenario, 
       tamañoPoblacion: 100,
       generaciones: 500,
       tasaCruce: 0.8,
@@ -39,14 +40,14 @@ class HorarioService {
   }
 
   // 💾 Guardar horario en la base de datos
-    // ✅ HU-12: validar un horario ajustado a mano (no guarda nada)
+    //  validar un horario ajustado a mano (no guarda nada)
   async validar(periodoId, cursoId, clases, escenario = null) {
     const r = await validarHorario({ periodoId, cursoId, clases, escenario });
     const { clases: _omitidas, ...resumen } = r;   // al navegador solo le interesa el resultado
     return resumen;
   }
 
-  // 💾 Guardar horario (✅ HU-12: valida SIEMPRE en el servidor antes de guardar)
+  // 💾 Guardar horario (valida SIEMPRE en el servidor antes de guardar)
   async guardar(periodoId, jornadaId, nombre, clases, cursoId = null, escenario = null, usuarioId = null) {
     // Si el navegador no envía el curso, se obtiene de la primera clase
     if (!cursoId && clases.length) {
@@ -66,7 +67,7 @@ class HorarioService {
 
     const transaccion = await sequelize.transaction();
     try {
-      // ✅ HU-14: versión = cuántos horarios tuvo antes este curso en este periodo y escenario + 1
+      
       const previos = await DetalleHorario.findAll({
         attributes: ['horario_id'],
         include: [
@@ -81,9 +82,9 @@ class HorarioService {
         periodo_id: periodoId,
         jornada_id: jornadaId,
         nombre,
-        escenario: nombreEscenario, // ✅ HU-14
-        version,                    // ✅ HU-14
-        usuario_id: usuarioId,      // ✅ HU-14: autor
+        escenario: nombreEscenario, 
+        version,                    
+        usuario_id: usuarioId,      
         generado_automaticamente: true,
         estado: true,
       }, { transaction: transaccion });
@@ -179,7 +180,7 @@ class HorarioService {
       throw new Error('Docente no encontrado');
     }
 
-    // 1b. ✅ Periodo: el indicado o, si no, el actual (el activo más reciente)
+    
     const periodo = periodoId
       ? await PeriodoAcademico.findByPk(periodoId)
       : await PeriodoAcademico.findOne({ where: { estado: true }, order: [['fecha_inicio', 'DESC']] });
@@ -230,7 +231,7 @@ class HorarioService {
             hora_inicio: String(d.hora_inicio).slice(0, 5),
             hora_fin: String(d.hora_fin).slice(0, 5),
             asignatura: carga.asignatura?.nombre || '',
-            curso: `${carga.curso?.grado || ''} "${carga.curso?.paralelo || ''}"`,
+            curso: nombreCurso(carga.curso), 
             nivel: carga.curso?.nivel || '',
             aula: d.aula?.nombre || '',
             horario: d.horario?.nombre || '',
@@ -252,7 +253,7 @@ class HorarioService {
         id: c.id,
         asignatura: c.asignatura?.nombre || '',
         codigo: c.asignatura?.codigo || '',
-        curso: `${c.curso?.grado || ''} "${c.curso?.paralelo || ''}"`,
+        curso: nombreCurso(c.curso), // ✅ A3.3: nombre único (RN-02)
         nivel: c.curso?.nivel || '',
         horas_semanales: c.horas_semanales,
       })),
@@ -329,7 +330,7 @@ class HorarioService {
     await horario.update({ estado: false, publicado: false });
     return {
       message: 'Horario eliminado correctamente',
-      nombre: horario.nombre,      // ✅ RN-12: para el historial
+      nombre: horario.nombre,      
       estabaPublicado,
     };
   }

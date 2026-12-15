@@ -3,10 +3,10 @@ import AulaService from '../services/aula.service.js';
 
 const aulaService = new AulaService();
 
-// 📋 Listar aulas
+// 📋 Listar aulas ( ?todas=true incluye las desactivadas; cada aula trae los cursos que la usan)
 export const getAll = async (req, res) => {
   try {
-    const aulas = await aulaService.getAll();
+    const aulas = await aulaService.getAll(req.query.todas === 'true');
     return res.json({
       success: true,
       data: aulas,
@@ -93,7 +93,7 @@ export const update = async (req, res) => {
   }
 };
 
-// 🗑️ Eliminar aula
+// 🗑️ Desactivar aula (no si un curso activo la usa)
 export const deleteAula = async (req, res) => {
   try {
     const { id } = req.params;
@@ -105,7 +105,24 @@ export const deleteAula = async (req, res) => {
   } catch (error) {
     return res.status(400).json({
       success: false,
-      message: error.message || 'Error al eliminar aula',
+      message: error.message || 'Error al desactivar aula',
+    });
+  }
+};
+
+// ♻️ Activar / desactivar aula 
+export const cambiarEstado = async (req, res) => {
+  try {
+    const { estado } = req.body;
+    if (typeof estado !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'El estado debe ser true o false' });
+    }
+    const result = await aulaService.cambiarEstado(Number(req.params.id), estado);
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: error.message || 'Error al cambiar el estado del aula',
     });
   }
 };

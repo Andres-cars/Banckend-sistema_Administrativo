@@ -7,6 +7,7 @@ import {
   update,
   deleteCurso,
   search,
+  cambiarEstado,
 } from '../controller/curso.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 import { isAdmin } from '../middlewares/role.middleware.js';
@@ -22,6 +23,7 @@ router.get('/search', isAdmin, search);
 router.get('/:id', isAdmin, getById);
 router.post('/', isAdmin, create);
 router.put('/:id', isAdmin, update);
+router.patch('/:id/estado', isAdmin, cambiarEstado); // ✅ A3.3: reactivar o desactivar
 router.delete('/:id', isAdmin, deleteCurso);
 
 export default router;

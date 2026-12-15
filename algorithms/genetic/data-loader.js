@@ -6,13 +6,14 @@ import BloqueHorario from '../../models/bloqueHorario.model.js';
 import Curso from '../../models/curso.model.js';
 import Horario from '../../models/horario.model.js';
 import DetalleHorario from '../../models/detalleHorario.model.js';
+import { nombreCurso } from '../../utils/curso.js';
 
-//  la escuela (Inicial a 7mo) y el colegio (8vo a 3ro BGU) son secciones distintas
+// la escuela (Inicial a 7mo) y el colegio (8vo a 3ro BGU) son secciones distintas
 export function seccionDe(tipoEducacion) {
   return tipoEducacion === 'ESCUELA' ? 'ESCUELA' : 'COLEGIO';
 }
 
-//  de cada curso solo cuenta UN horario vigente (el publicado o, si no hay, el más reciente).
+// de cada curso solo cuenta UN horario vigente (el publicado o, si no hay, el más reciente).
 // Así las versiones viejas o de prueba no bloquean dos veces a los mismos docentes.
 export function elegirHorariosVigentes(horarios, detalles, escenario = 'General') {
   const horarioPorId = new Map(horarios.map(h => [h.id, h]));
@@ -103,7 +104,7 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     throw new Error(`Hay cargas horarias asignadas a docentes desactivados: ${detalle}. Asígnalas a otro docente antes de generar.`);
   }
 
-  //  aplicar el escenario (General o "Sin <materia>")
+  // ✅ HU-14: aplicar el escenario (General o "Sin <materia>")
   const { cargas, escenario: datosEscenario, maxHorasDia } = aplicarEscenario(cargasBase, opcionesEscenario);
   const escenario = datosEscenario.nombre;
 
@@ -148,7 +149,7 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
 
   // =========================================================
   // 6. Cargar horarios ocupados de OTROS cursos
-  //     mismo período y una sola versión por curso
+  //    mismo período y una sola versión por curso
   //     de cada curso se toma primero su versión del MISMO escenario;
   //       si no tiene, la que corresponda de otro escenario (así no se cruzan al publicar)
   // =========================================================
@@ -181,9 +182,9 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
         dia: d.dia_semana,
         horaInicio: d.hora_inicio.substring(0, 5),
         horaFin: d.hora_fin.substring(0, 5),
-        // datos para el aviso y la prioridad
+       
         seccion: seccionOcupada,
-        curso: cursoOcupado ? `${cursoOcupado.grado} "${cursoOcupado.paralelo}"` : '',
+        curso: nombreCurso(cursoOcupado), 
         horario: nombreHorario.get(d.horario_id) || '',
         // Si se genera un curso del COLEGIO y esta clase es de la ESCUELA,
         // el colegio tiene prioridad: el cruce no bloquea, solo se avisa.
@@ -201,10 +202,10 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     disponibilidades,
     bloques,
     tipoEducacion,
-    seccion: seccionDe(tipoEducacion), // 
+    seccion: seccionDe(tipoEducacion), 
     clasesOcupadas,
-    escenario: datosEscenario, // 
-    maxHorasDia,               // 
+    escenario: datosEscenario, 
+    maxHorasDia,               
   };
 }
 

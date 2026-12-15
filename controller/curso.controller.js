@@ -3,10 +3,17 @@ import CursoService from '../services/curso.service.js';
 
 const cursoService = new CursoService();
 
-// 📋 Listar cursos
+// Respuesta de error: 409 cuando el aula ya está asignada y hace falta confirmar 
+const responderError = (res, error, mensaje) => res.status(error.requiereConfirmacion ? 409 : 400).json({
+  success: false,
+  requiereConfirmacion: !!error.requiereConfirmacion,
+  message: error.message || mensaje,
+});
+
+// 📋 Listar cursos ( ?todos=true incluye los desactivados)
 export const getAll = async (req, res) => {
   try {
-    const cursos = await cursoService.getAll();
+    const cursos = await cursoService.getAll(req.query.todos === 'true');
     return res.json({
       success: true,
       data: cursos,
@@ -37,29 +44,19 @@ export const getById = async (req, res) => {
   }
 };
 
-// src/controllers/curso.controller.js
-
-// 📝 Crear curso
+// 📝 Crear curso (el nivel y la sección se deducen del grado)
 export const create = async (req, res) => {
   try {
-    // ✅ Agregamos aula_id y tipo_educacion
-    const { nivel, grado, paralelo, tipo_educacion, aula_id } = req.body;
+    const { grado, paralelo, aula_id, confirmarAula } = req.body;
 
-    if (!nivel || !grado || !paralelo) {
+    if (!grado || !paralelo) {
       return res.status(400).json({
         success: false,
-        message: 'Nivel, grado y paralelo son obligatorios',
+        message: 'Grado y paralelo son obligatorios',
       });
     }
 
-    // ✅ Los enviamos al servicio
-    const curso = await cursoService.create({ 
-      nivel, 
-      grado, 
-      paralelo, 
-      tipo_educacion, 
-      aula_id 
-    });
+    const curso = await cursoService.create({ grado, paralelo, aula_id, confirmarAula });
 
     return res.status(201).json({
       success: true,
@@ -67,10 +64,7 @@ export const create = async (req, res) => {
       data: curso,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message || 'Error al crear curso',
-    });
+    return responderError(res, error, 'Error al crear curso');
   }
 };
 
@@ -78,16 +72,9 @@ export const create = async (req, res) => {
 export const update = async (req, res) => {
   try {
     const { id } = req.params;
-    // ✅ Agregamos aula_id y tipo_educacion
-    const { nivel, grado, paralelo, tipo_educacion, aula_id } = req.body;
+    const { grado, paralelo, aula_id, confirmarAula } = req.body;
 
-    const curso = await cursoService.update(Number(id), {
-      nivel, 
-      grado, 
-      paralelo, 
-      tipo_educacion, 
-      aula_id // ✅ Lo enviamos al servicio
-    });
+    const curso = await cursoService.update(Number(id), { grado, paralelo, aula_id, confirmarAula });
 
     return res.json({
       success: true,
@@ -95,14 +82,11 @@ export const update = async (req, res) => {
       data: curso,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message || 'Error al actualizar curso',
-    });
+    return responderError(res, error, 'Error al actualizar curso');
   }
 };
 
-// 🗑️ Eliminar curso
+// 🗑️ Desactivar curso (visa si tiene cargas horarias)
 export const deleteCurso = async (req, res) => {
   try {
     const { id } = req.params;
@@ -114,7 +98,24 @@ export const deleteCurso = async (req, res) => {
   } catch (error) {
     return res.status(400).json({
       success: false,
-      message: error.message || 'Error al eliminar curso',
+      message: error.message || 'Error al desactivar curso',
+    });
+  }
+};
+
+// ♻️ Activar / desactivar curso 
+export const cambiarEstado = async (req, res) => {
+  try {
+    const { estado } = req.body;
+    if (typeof estado !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'El estado debe ser true o false' });
+    }
+    const result = await cursoService.cambiarEstado(Number(req.params.id), estado);
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: error.message || 'Error al cambiar el estado del curso',
     });
   }
 };
@@ -123,7 +124,7 @@ export const deleteCurso = async (req, res) => {
 export const search = async (req, res) => {
   try {
     const { termino } = req.query;
-    if (!termino) {
+    if (!termino || !String(termino).trim()) {
       return await getAll(req, res);
     }
     const cursos = await cursoService.search(termino);

@@ -1,7 +1,8 @@
 // services/historial.service.js
-// ✅ RN-12: registrar y consultar el historial de cambios
+
 import HistorialCambio from '../models/historialCambio.model.js';
 import Usuario from '../models/usuario.model.js';
+import { nombreCurso } from '../utils/curso.js';
 
 class HistorialService {
 
@@ -39,7 +40,7 @@ class HistorialService {
   describirCarga(carga) {
     if (!carga) return 'carga horaria';
     const asignatura = carga.asignatura?.nombre || `asignatura ${carga.asignatura_id}`;
-    const curso = carga.curso ? `${carga.curso.grado} "${carga.curso.paralelo}"` : `curso ${carga.curso_id}`;
+    const curso = carga.curso ? nombreCurso(carga.curso) : `curso ${carga.curso_id}`; 
     const docente = carga.docente
       ? `${carga.docente.nombres} ${carga.docente.apellidos}`
       : `docente ${carga.docente_id}`;
@@ -51,7 +52,7 @@ class HistorialService {
   cambiosCarga(antes, despues) {
     const cambios = [];
     const nombreDocente = d => (d ? `${d.nombres} ${d.apellidos}` : '—');
-    const nombreCurso = c => (c ? `${c.grado} "${c.paralelo}"` : '—');
+    const nombreDeCurso = c => (c ? nombreCurso(c) : '—'); 
 
     if (Number(antes.horas_semanales) !== Number(despues.horas_semanales)) {
       cambios.push(`horas ${antes.horas_semanales} → ${despues.horas_semanales}`);
@@ -63,7 +64,7 @@ class HistorialService {
       cambios.push(`asignatura ${antes.asignatura?.nombre || '—'} → ${despues.asignatura?.nombre || '—'}`);
     }
     if (antes.curso_id !== despues.curso_id) {
-      cambios.push(`curso ${nombreCurso(antes.curso)} → ${nombreCurso(despues.curso)}`);
+      cambios.push(`curso ${nombreDeCurso(antes.curso)} → ${nombreDeCurso(despues.curso)}`);
     }
     if (antes.periodo_id !== despues.periodo_id) {
       cambios.push(`periodo ${antes.periodo?.nombre || antes.periodo_id} → ${despues.periodo?.nombre || despues.periodo_id}`);

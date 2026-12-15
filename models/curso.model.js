@@ -2,10 +2,12 @@
 import { Model, DataTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import Aula from './aula.model.js';
+import { nombreCurso } from '../utils/curso.js';
 
 class Curso extends Model {
+  // ✅ A3.3 (RN-02): nombre único, por ejemplo «8.° A EGB»
   get nombreCompleto() {
-    return `${this.nivel} ${this.grado} "${this.paralelo}"`;
+    return nombreCurso(this);
   }
 }
 

@@ -1,123 +1,129 @@
 // src/services/curso.service.js
+import { Op } from 'sequelize';
 import Curso from '../models/curso.model.js';
-import Aula from '../models/aula.model.js'; 
+import Aula from '../models/aula.model.js';
+import CargaHoraria from '../models/cargaHoraria.model.js';
+import { datosCurso, nombreCurso, tipoEducacionDe } from '../utils/curso.js';
 
-/**
- * Tipo de educación según el grado (define qué bloques horarios usa el curso):
- *  - BGU / Bachillerato        → BACHILLERATO (07:30–13:05, recreo 10:30–10:50)
- *  - 8vo, 9no, 10mo            → BASICA       (07:30–13:05, recreo 10:30–10:50)
- *  - Inicial, 1ro a 7mo        → ESCUELA      (07:30–12:00, recreo 10:00–10:30)
- */
-export function tipoEducacionDe(nivel = '', grado = '') {
-  const texto = `${nivel} ${grado}`.toUpperCase();
-  if (texto.includes('BGU') || texto.includes('BACHILLERATO')) return 'BACHILLERATO';
-  const numero = parseInt(String(grado).trim(), 10);
-  if ([8, 9, 10].includes(numero)) return 'BASICA';
-  return 'ESCUELA';
+// Se mantiene la exportación para el código que ya la usa
+export { tipoEducacionDe };
+
+const INCLUIR_AULA = [{ model: Aula, as: 'aula', attributes: ['id', 'nombre'] }];
+
+// ✅ A3.3 (HU-07, criterio 2): error que el frontend muestra como advertencia con confirmación
+export class AulaOcupadaError extends Error {
+  constructor(aula, curso) {
+    super(`El aula ${aula} ya está asignada a ${curso}. ¿Asignarla también a este curso?`);
+    this.requiereConfirmacion = true;
+  }
 }
 
 class CursoService {
-  
-  // 📋 Listar todos los cursos
-  async getAll() {
+
+  // 📋 Listar cursos (✅ A3.3: incluirInactivos = true también devuelve los desactivados)
+  async getAll(incluirInactivos = false) {
     return await Curso.findAll({
-      where: { estado: true },
-      include: [{ model: Aula, as: 'aula', attributes: ['id', 'nombre'] }],
-      order: [['nivel', 'ASC'], ['grado', 'ASC'], ['paralelo', 'ASC']],
+      where: incluirInactivos ? {} : { estado: true },
+      include: INCLUIR_AULA,
+      order: [['tipo_educacion', 'ASC'], ['grado', 'ASC'], ['paralelo', 'ASC']],
     });
   }
 
   // 🔍 Obtener un curso por ID
   async getById(id) {
-    const curso = await Curso.findByPk(id,  {
-      include: [{ model: Aula, as: 'aula', attributes: ['id', 'nombre'] }] // ✅ INCLUIR AULA
-    });
-    if (!curso) {
-      throw new Error('Curso no encontrado');
-    }
+    const curso = await Curso.findByPk(id, { include: INCLUIR_AULA });
+    if (!curso) throw new Error('Curso no encontrado');
     return curso;
   }
 
-  // 📝 Crear un nuevo curso
-  async create(data) {
-    const { nivel, grado, paralelo, tipo_educacion, aula_id } = data;
+  // ✅ A3.3 (RN-01): el mismo grado y paralelo no se repite, ni siquiera con un curso desactivado
+  async verificarCursoLibre({ grado, paralelo }, exceptoId = null) {
+    const existente = await Curso.findOne({ where: { grado, paralelo } });
+    if (!existente || existente.id === exceptoId) return;
+    const nombre = nombreCurso(existente);
+    if (!existente.estado) throw new Error(`El curso ${nombre} existe pero está desactivado. Reactívalo en lugar de crearlo de nuevo.`);
+    throw new Error(`Ya existe el curso ${nombre}.`);
+  }
 
-    // Verificar si ya existe
-    const existing = await Curso.findOne({ 
-      where: { nivel, grado, paralelo } 
-    });
-    if (existing) {
-      throw new Error('Ya existe un curso con este nivel, grado y paralelo');
+  // ✅ A3.3 (HU-07, criterio 2): el aula debe estar activa; si ya la usa otro curso, se pide confirmación
+  async verificarAula(aulaId, cursoId = null, confirmar = false) {
+    if (aulaId === undefined || aulaId === null || aulaId === '') return null;
+    const aula = await Aula.findByPk(Number(aulaId));
+    if (!aula || !aula.estado) throw new Error('El aula elegida no existe o está desactivada.');
+    if (!confirmar) {
+      const otro = await Curso.findOne({ where: { aula_id: aula.id, estado: true } });
+      if (otro && otro.id !== cursoId) throw new AulaOcupadaError(aula.nombre, nombreCurso(otro));
     }
+    return aula.id;
+  }
 
-    const curso = await Curso.create({
-      nivel,
-      grado,
-      paralelo,
-      tipo_educacion: tipo_educacion || tipoEducacionDe(nivel, grado), // si el formulario no lo envía, se deduce del grado
-      aula_id, 
-      estado: true,
-    });
-
-    return curso;
+  // 📝 Crear un curso: el nivel y la sección se deducen del grado (RN-02)
+  async create(data) {
+    const curso = datosCurso(data);
+    await this.verificarCursoLibre(curso);
+    const aula_id = await this.verificarAula(data.aula_id, null, data.confirmarAula === true);
+    return await Curso.create({ ...curso, aula_id, estado: true });
   }
 
   // ✏️ Actualizar un curso
   async update(id, data) {
     const curso = await this.getById(id);
-
-    if (data.nivel || data.grado || data.paralelo) {
-      const newNivel = data.nivel || curso.nivel;
-      const newGrado = data.grado || curso.grado;
-      const newParalelo = data.paralelo || curso.paralelo;
-
-      const existing = await Curso.findOne({ 
-        where: { 
-          nivel: newNivel, 
-          grado: newGrado, 
-          paralelo: newParalelo 
-        } 
-      });
-      
-      if (existing && existing.id !== curso.id) {
-        throw new Error('Ya existe un curso con estos datos');
-      }
+    const nuevos = datosCurso({
+      grado: data.grado ?? curso.grado,
+      paralelo: data.paralelo ?? curso.paralelo,
+    });
+    if (nuevos.grado !== curso.grado || nuevos.paralelo !== curso.paralelo) {
+      await this.verificarCursoLibre(nuevos, curso.id);
     }
 
-    // Si cambia el nivel o el grado y no se envía el tipo, se recalcula
-    if (!data.tipo_educacion && (data.nivel || data.grado)) {
-      data.tipo_educacion = tipoEducacionDe(data.nivel || curso.nivel, data.grado || curso.grado);
+    const cambios = { ...nuevos };
+    if (data.aula_id !== undefined) {
+      cambios.aula_id = await this.verificarAula(data.aula_id, curso.id, data.confirmarAula === true);
     }
-    if (!data.tipo_educacion) delete data.tipo_educacion;
-
-    await curso.update(data);
+    await curso.update(cambios);
     return curso;
   }
 
-  // 🗑️ Eliminar (desactivar) un curso
-    // 🗑️ Eliminar (desactivar) curso liberando el paralelo
+  // 🗑️ Desactivar (HU-05, criterio 2: un curso no se elimina, se desactiva)
+  // ✅ A3.3: ya no se altera el paralelo, para poder reactivarlo
   async delete(id) {
     const curso = await this.getById(id);
-    await curso.update({ 
-      estado: false,
-           paralelo: `${curso.paralelo}_${Date.now().toString(36)}`.slice(0, 10)
-    });
-    return { message: 'Curso desactivado correctamente' };
+    if (!curso.estado) throw new Error('El curso ya está desactivado');
+    const cargasActivas = await CargaHoraria.count({ where: { curso_id: curso.id, estado: true } });
+    await curso.update({ estado: false });
+    return {
+      message: 'Curso desactivado correctamente',
+      cargasActivas,
+      advertencia: cargasActivas > 0
+        ? `El curso ${nombreCurso(curso)} tiene ${cargasActivas} carga(s) horaria(s); no se generará su horario mientras esté desactivado.`
+        : null,
+    };
   }
 
-  // 🔍 Buscar cursos
+  // ♻️ Activar o desactivar
+  async cambiarEstado(id, estado) {
+    if (!estado) return await this.delete(id);
+    const curso = await this.getById(id);
+    if (curso.estado) throw new Error('El curso ya está activo');
+    await this.verificarCursoLibre({ grado: curso.grado, paralelo: curso.paralelo }, curso.id);
+    await curso.update({ estado: true });
+    return { message: `Curso ${nombreCurso(curso)} reactivado correctamente` };
+  }
+
+  // 🔍 Buscar cursos por grado, paralelo o nivel
   async search(termino) {
-    const { Op } = await import('sequelize');
+    const texto = String(termino).trim();
     return await Curso.findAll({
       where: {
         estado: true,
         [Op.or]: [
-          { nivel: { [Op.like]: `%${termino}%` } },
-          { grado: { [Op.like]: `%${termino}%` } },
+          { nivel: { [Op.like]: `%${texto}%` } },
+          { grado: { [Op.like]: `%${texto}%` } },
+          { paralelo: { [Op.like]: `%${texto}%` } },
         ],
       },
-      include: [{ model: Aula, as: 'aula', attributes: ['id', 'nombre'] }], 
-      order: [['nivel', 'ASC']],
+      include: INCLUIR_AULA,
+      order: [['tipo_educacion', 'ASC'], ['grado', 'ASC'], ['paralelo', 'ASC']],
     });
   }
 }

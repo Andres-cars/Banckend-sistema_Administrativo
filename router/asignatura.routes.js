@@ -8,6 +8,7 @@ import {
   deleteAsignatura,
   search,
   cambiarEstado,
+  impacto,
 } from '../controller/asignatura.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 import { isAdmin } from '../middlewares/role.middleware.js';
@@ -20,10 +21,11 @@ router.use(verifyToken);
 // Rutas para administradores
 router.get('/', isAdmin, getAll);
 router.get('/search', isAdmin, search);
+router.get('/:id/impacto', isAdmin, impacto); 
 router.get('/:id', isAdmin, getById);
 router.post('/', isAdmin, create);
 router.put('/:id', isAdmin, update);
-router.patch('/:id/estado', isAdmin, cambiarEstado); // ✅ NUEVO
+router.patch('/:id/estado', isAdmin, cambiarEstado); 
 router.delete('/:id', isAdmin, deleteAsignatura);
 
 export default router;

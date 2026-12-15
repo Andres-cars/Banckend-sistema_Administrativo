@@ -6,7 +6,7 @@ const asignaturaService = new AsignaturaService();
 // 📋 Listar asignaturas
 export const getAll = async (req, res) => {
   try {
-       const incluirInactivas = req.query.todas === 'true'; // ✅ ?todas=true
+       const incluirInactivas = req.query.todas === 'true'; 
     const asignaturas = await asignaturaService.getAll(incluirInactivas);
     return res.json({
       success: true,
@@ -94,7 +94,20 @@ export const update = async (req, res) => {
   }
 };
 
-// 🗑️ Eliminar asignatura
+// 📊 Impacto de desactivar una asignatura 
+export const impacto = async (req, res) => {
+  try {
+    const data = await asignaturaService.impacto(Number(req.params.id));
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(404).json({
+      success: false,
+      message: error.message || 'Asignatura no encontrada',
+    });
+  }
+};
+
+// 🗑️ Desactivar asignatura (no se borra)
 export const deleteAsignatura = async (req, res) => {
   try {
     const { id } = req.params;
@@ -106,7 +119,7 @@ export const deleteAsignatura = async (req, res) => {
   } catch (error) {
     return res.status(400).json({
       success: false,
-      message: error.message || 'Error al eliminar asignatura',
+      message: error.message || 'Error al desactivar asignatura',
     });
   }
 };
@@ -143,12 +156,13 @@ export const cambiarEstado = async (req, res) => {
       return res.status(400).json({ success: false, message: 'El estado debe ser true o false' });
     }
 
-    const asignatura = await asignaturaService.cambiarEstado(Number(id), estado);
+    const { asignatura, impacto } = await asignaturaService.cambiarEstado(Number(id), estado);
 
     return res.json({
       success: true,
       message: estado ? 'Asignatura activada correctamente' : 'Asignatura desactivada correctamente',
       data: asignatura,
+      impacto, // horas que quedan sin asignar
     });
   } catch (error) {
     return res.status(400).json({

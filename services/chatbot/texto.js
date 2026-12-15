@@ -1,5 +1,6 @@
 // services/chatbot/texto.js
 // Utilidades de texto del chatbot (trasladadas del componente chat-asistente del frontend)
+import { nombreCurso as nombreUnico } from '../../utils/curso.js';
 
 export const DIAS = [
   { clave: 'LUNES', label: 'lunes' },
@@ -35,8 +36,9 @@ export function nombreDocente(d) {
   return d ? `${d.nombres || ''} ${d.apellidos || ''}`.trim() : 'Sin docente';
 }
 
+// el chatbot usa el mismo nombre de curso que el resto del sistema
 export function nombreCurso(c) {
-  return c ? `${c.grado} "${c.paralelo}"` : '';
+  return nombreUnico(c);
 }
 
 export function labelDia(clave) {

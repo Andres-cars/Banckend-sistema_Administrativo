@@ -1,6 +1,7 @@
 // src/services/asignatura.service.js
 import { Op } from 'sequelize';
 import Asignatura from '../models/asignatura.model.js';
+import CargaHoraria from '../models/cargaHoraria.model.js';
 
 class AsignaturaService {
   
@@ -64,17 +65,22 @@ class AsignaturaService {
   async update(id, data) {
     const asignatura = await this.getById(id);
 
+    //  tampoco se repite con una asignatura desactivada
     if (data.nombre && data.nombre !== asignatura.nombre) {
       const existing = await Asignatura.findOne({ where: { nombre: data.nombre } });
-      if (existing) {
-        throw new Error('Ya existe una asignatura con este nombre');
+      if (existing && existing.id !== asignatura.id) {
+        throw new Error(existing.estado
+          ? 'Ya existe una asignatura con este nombre'
+          : 'Ya existe una asignatura con este nombre, pero está desactivada. Actívala en lugar de usar el mismo nombre.');
       }
     }
 
     if (data.codigo && data.codigo !== asignatura.codigo) {
       const existing = await Asignatura.findOne({ where: { codigo: data.codigo } });
-      if (existing) {
-        throw new Error('Ya existe una asignatura con este código');
+      if (existing && existing.id !== asignatura.id) {
+        throw new Error(existing.estado
+          ? 'Ya existe una asignatura con este código'
+          : 'Ya existe una asignatura con este código, pero está desactivada.');
       }
     }
 
@@ -82,21 +88,43 @@ class AsignaturaService {
     return asignatura;
   }
 
-    // 🔄 Activar / desactivar asignatura (no se borra nada)
+  //  (HU-06, criterio 2): horas que quedarían sin asignar si se desactiva la asignatura
+  async impacto(id) {
+    const asignatura = await this.getById(id);
+    const cargas = await CargaHoraria.findAll({
+      where: { asignatura_id: asignatura.id, estado: true },
+      attributes: ['id', 'curso_id', 'horas_semanales'],
+    });
+    const horas = cargas.reduce((total, c) => total + Number(c.horas_semanales || 0), 0);
+    const cursos = new Set(cargas.map((c) => c.curso_id)).size;
+    return {
+      asignatura: asignatura.nombre,
+      cargas: cargas.length,
+      horas,
+      cursos,
+      mensaje: horas > 0
+        ? `Al desactivar ${asignatura.nombre} quedan ${horas} hora(s) semanales sin asignar en ${cursos} curso(s). `
+          + 'Dejará de generarse en todos los cursos. Para un reajuste temporal, usa el escenario «Sin una materia» al generar el horario.'
+        : `${asignatura.nombre} no tiene cargas horarias activas.`,
+    };
+  }
+
+  // 🔄 Activar / desactivar asignatura (no se borra nada)
+  //  al desactivar devuelve cuántas horas quedan sin asignar
   async cambiarEstado(id, estado) {
     const asignatura = await this.getById(id);
+    if (!!estado === !!asignatura.estado) {
+      throw new Error(estado ? 'La asignatura ya está activa' : 'La asignatura ya está desactivada');
+    }
+    const impacto = estado ? null : await this.impacto(id);
     await asignatura.update({ estado: !!estado });
-    return asignatura;
+    return { asignatura, impacto };
   }
-   // 🗑️ Eliminar (desactivar) asignatura liberando el nombre y código
+
+  // 🗑️ Eliminar = desactivar ( ya no se altera el nombre ni el código)
   async delete(id) {
-    const asignatura = await this.getById(id);
-    await asignatura.update({ 
-      estado: false,
-      nombre: `${asignatura.nombre}_DEL_${Date.now()}`,
-      codigo: asignatura.codigo ? `${asignatura.codigo}_DEL_${Date.now()}` : null
-    });
-    return { message: 'Asignatura desactivada correctamente' };
+    const { impacto } = await this.cambiarEstado(id, false);
+    return { message: 'Asignatura desactivada correctamente', impacto };
   }
 
   // 🔍 Buscar asignaturas

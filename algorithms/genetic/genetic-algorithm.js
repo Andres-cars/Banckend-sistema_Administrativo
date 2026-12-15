@@ -3,6 +3,7 @@ import { Chromosome, ClaseAsignada } from './chromosome.js';
 import { calcularFitness, detectarCrucesEntreSecciones  } from './fitness.js';
 import { seleccionTorneo, cruce, mutar, elitismo, reparar } from './operators.js';
 import { cargarDatos, obtenerDias } from './data-loader.js';
+import { nombreCurso as nombreUnico } from '../../utils/curso.js';
 
 export async function generarHorario(opciones = {}) {
   const {
@@ -15,7 +16,7 @@ export async function generarHorario(opciones = {}) {
     tasaMutacion = 0.05,
     fitnessMinimo = 95,
     maxIntentos = 5,
-    escenario: opcionesEscenario = null, // ✅ HU-14: { quitarAsignaturaId, reemplazoAsignaturaId }
+    escenario: opcionesEscenario = null, 
   } = opciones;
 
   console.log('🧬 Iniciando Algoritmo Genético...');
@@ -24,7 +25,7 @@ export async function generarHorario(opciones = {}) {
   // 1. Cargar datos
   const { cargas, aulas, disponibilidades, bloques, tipoEducacion, seccion, clasesOcupadas, escenario, maxHorasDia } =
     await cargarDatos(periodoId, jornadaId, cursoId, opcionesEscenario);
-  const reglas = { maxHorasDia }; // ✅ HU-14
+  const reglas = { maxHorasDia }; 
 
   if (cargas.length === 0) {
     throw new Error('No hay cargas horarias registradas para este curso');
@@ -34,7 +35,7 @@ export async function generarHorario(opciones = {}) {
   const sinAula = cargas.find(c => !c.curso?.aula_id);
   if (sinAula) {
     const c = sinAula.curso;
-    throw new Error(`El curso ${c ? `${c.grado} "${c.paralelo}"` : sinAula.curso_id} no tiene aula fija. Asígnela en Cursos antes de generar el horario.`);
+    throw new Error(`El curso ${c ? nombreUnico(c) : sinAula.curso_id} no tiene aula fija. Asígnela en Cursos antes de generar el horario.`);
   }
 
   const horasRequeridas = cargas.reduce((sum, c) => sum + (c.horas_semanales || 0), 0);
@@ -48,7 +49,7 @@ export async function generarHorario(opciones = {}) {
     throw new Error(`Faltan bloques horarios. Capacidad: ${capacidadSemanal}, Requeridas: ${horasRequeridas}`);
   }
 
-  // ✅ HU-14: revisión rápida antes de evolucionar. Si a un docente no le alcanzan
+  //  revisión rápida antes de evolucionar. Si a un docente no le alcanzan
   // los bloques libres de la semana (por sus clases en otros cursos), ningún
   // horario puede salir sin conflictos: se avisa de inmediato en vez de esperar.
   const faltantes = revisarHorasLibresDocentes(cargas, dias, bloques, disponibilidades, clasesOcupadas);
@@ -98,7 +99,7 @@ export async function generarHorario(opciones = {}) {
       if (mejorActual.fitness >= 100) break;
       if (mejorActual.fitness > mejorFitnessVisto) { mejorFitnessVisto = mejorActual.fitness; sinMejora = 0; } else sinMejora++;
       if (mejorActual.conflictos === 0 && sinMejora >= 100) break;
-      // ✅ HU-14: si lleva 150 generaciones estancado (aunque tenga conflictos), pasa al
+      //  si lleva 150 generaciones estancado (aunque tenga conflictos), pasa al
       // siguiente intento; así la generación no se demora más de lo que espera la pantalla
       if (sinMejora >= 150) break;
 
@@ -136,10 +137,10 @@ export async function generarHorario(opciones = {}) {
 
   const completo = mejorGlobal.clases.length >= horasRequeridas;
 
-  // ✅ RB-03: cruces con la otra sección que quedaron (el colegio tuvo prioridad)
+  // cruces con la otra sección que quedaron (el colegio tuvo prioridad)
   const nombreDocente = new Map(cargas.map(c => [c.id, c.docente ? `${c.docente.nombres} ${c.docente.apellidos}` : '']));
-  const nombreCurso = new Map(cargas.map(c => [c.id, c.curso ? `${c.curso.grado} "${c.curso.paralelo}"` : '']));
-    const nombreAsignatura = new Map(cargas.map(c => [c.id, c.asignatura?.nombre || ''])); // ✅ HU-12
+  const nombreCurso = new Map(cargas.map(c => [c.id, nombreUnico(c.curso)])); // 
+    const nombreAsignatura = new Map(cargas.map(c => [c.id, c.asignatura?.nombre || ''])); // 
   const avisos = detectarCrucesEntreSecciones(mejorGlobal.clases, clasesOcupadas, seccion).map(a => ({
     ...a,
     docente: nombreDocente.get(a.cargaHorariaId) || '',
@@ -159,11 +160,11 @@ export async function generarHorario(opciones = {}) {
     completo,
     seccion,   
     avisos,    
-       escenario, // ✅ HU-14: { nombre, quitar, reemplazo }
-    bloques,   // ✅ HU-12: filas de la tabla de ajuste manual
+       escenario, // { nombre, quitar, reemplazo }
+    bloques,   //  filas de la tabla de ajuste manual
     clases: mejorGlobal.clases.map(c => ({
       ...c,
-      asignatura: nombreAsignatura.get(c.cargaHorariaId) || '',   // ✅ HU-12: para mostrar en la tabla
+      asignatura: nombreAsignatura.get(c.cargaHorariaId) || '',   // para mostrar en la tabla
       docente: nombreDocente.get(c.cargaHorariaId) || '',
     })),
   };
@@ -210,7 +211,7 @@ function generarIndividuoAleatorio(cargas, dias, bloques, aulaIds) {
   return new Chromosome(clases);
 }
 
-// ✅ HU-14: cuenta los bloques de la semana en que cada docente del curso está libre
+// cuenta los bloques de la semana en que cada docente del curso está libre
 // (sin clase dura en otro curso y dentro de su disponibilidad) y devuelve los que no alcanzan
 function revisarHorasLibresDocentes(cargas, dias, bloques, disponibilidades = [], clasesOcupadas = []) {
   const aMin = h => { if (!h) return 0; const [a, b] = String(h).split(':').map(Number); return a * 60 + b; };
