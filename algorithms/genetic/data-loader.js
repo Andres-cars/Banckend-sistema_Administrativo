@@ -7,12 +7,12 @@ import Curso from '../../models/curso.model.js';
 import Horario from '../../models/horario.model.js';
 import DetalleHorario from '../../models/detalleHorario.model.js';
 
-// ✅ RB-03: la escuela (Inicial a 7mo) y el colegio (8vo a 3ro BGU) son secciones distintas
+//  la escuela (Inicial a 7mo) y el colegio (8vo a 3ro BGU) son secciones distintas
 export function seccionDe(tipoEducacion) {
   return tipoEducacion === 'ESCUELA' ? 'ESCUELA' : 'COLEGIO';
 }
 
-// ✅ A2.5: de cada curso solo cuenta UN horario vigente (el publicado o, si no hay, el más reciente).
+//  de cada curso solo cuenta UN horario vigente (el publicado o, si no hay, el más reciente).
 // Así las versiones viejas o de prueba no bloquean dos veces a los mismos docentes.
 export function elegirHorariosVigentes(horarios, detalles, escenario = 'General') {
   const horarioPorId = new Map(horarios.map(h => [h.id, h]));
@@ -36,7 +36,7 @@ export function elegirHorariosVigentes(horarios, detalles, escenario = 'General'
   return vigentePorCurso;
 }
 
-// ✅ HU-14: escenario "Sin <materia>". Quita una materia del curso y suma sus horas a la materia
+// escenario "Sin <materia>". Quita una materia del curso y suma sus horas a la materia
 //    de reemplazo (solo en memoria: las cargas horarias de la base NO se modifican).
 //    La materia de reemplazo puede tener hasta 3 horas el mismo día (RB-02 ampliada).
 export const MAX_HORAS_REEMPLAZO = 3;
@@ -95,7 +95,15 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     throw new Error('No hay cargas horarias registradas para este curso o período');
   }
 
-  // ✅ HU-14: aplicar el escenario (General o "Sin <materia>")
+  //  un docente desactivado no recibe clases; sus cargas deben pasar a otro docente
+  const conDocenteInactivo = cargasBase.filter((c) => c.docente && c.docente.estado === false);
+  if (conDocenteInactivo.length > 0) {
+    const detalle = [...new Set(conDocenteInactivo.map(
+      (c) => `${c.asignatura?.nombre || 'asignatura'} (${c.docente.nombres} ${c.docente.apellidos})`))].join(', ');
+    throw new Error(`Hay cargas horarias asignadas a docentes desactivados: ${detalle}. Asígnalas a otro docente antes de generar.`);
+  }
+
+  //  aplicar el escenario (General o "Sin <materia>")
   const { cargas, escenario: datosEscenario, maxHorasDia } = aplicarEscenario(cargasBase, opcionesEscenario);
   const escenario = datosEscenario.nombre;
 
@@ -140,8 +148,8 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
 
   // =========================================================
   // 6. Cargar horarios ocupados de OTROS cursos
-  //    ✅ A2.5: mismo período y una sola versión por curso
-  //    ✅ HU-14: de cada curso se toma primero su versión del MISMO escenario;
+  //     mismo período y una sola versión por curso
+  //     de cada curso se toma primero su versión del MISMO escenario;
   //       si no tiene, la que corresponda de otro escenario (así no se cruzan al publicar)
   // =========================================================
   const horariosGuardados = await Horario.findAll({
@@ -161,7 +169,7 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     const vigentePorCurso = elegirHorariosVigentes(horariosGuardados, detallesGuardados, escenario);
 
     for (const d of detallesGuardados) {
-      // ✅ A2.5: solo el horario vigente de cada curso ocupa a sus docentes
+      // solo el horario vigente de cada curso ocupa a sus docentes
       if (vigentePorCurso.get(d.carga_horaria.curso_id) !== d.horario_id) continue;
       // El horario anterior del mismo curso no ocupa a sus docentes: se va a reemplazar
       if (cursoId && d.carga_horaria.curso_id === Number(cursoId)) continue;
@@ -173,7 +181,7 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
         dia: d.dia_semana,
         horaInicio: d.hora_inicio.substring(0, 5),
         horaFin: d.hora_fin.substring(0, 5),
-        // ✅ RB-03: datos para el aviso y la prioridad
+        // datos para el aviso y la prioridad
         seccion: seccionOcupada,
         curso: cursoOcupado ? `${cursoOcupado.grado} "${cursoOcupado.paralelo}"` : '',
         horario: nombreHorario.get(d.horario_id) || '',
@@ -193,10 +201,10 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     disponibilidades,
     bloques,
     tipoEducacion,
-    seccion: seccionDe(tipoEducacion), // ✅ RB-03
+    seccion: seccionDe(tipoEducacion), // 
     clasesOcupadas,
-    escenario: datosEscenario, // ✅ HU-14
-    maxHorasDia,               // ✅ HU-14: RB-02 ampliada para la materia de reemplazo
+    escenario: datosEscenario, // 
+    maxHorasDia,               // 
   };
 }
 

@@ -18,6 +18,7 @@ import adminRoutes from './router/admin.routes.js';
 import historialRoutes from './router/historial.routes.js';
 import periodoRoutes from './router/periodo.routes.js';
 import chatbotRoutes from './router/chatbot.routes.js';
+import jornadaRoutes from './router/jornada.routes.js'; 
 // Cargar variables de entorno
 dotenv.config();
 
@@ -27,7 +28,7 @@ const PORT = process.env.PORT || 3000;
 // ============================================
 // MIDDLEWARES
 // ============================================
-app.use(cors({ origin: CORS_ORIGIN })); // ✅ A3.1 (SEG-10): solo el frontend
+app.use(cors({ origin: CORS_ORIGIN })); 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -77,7 +78,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// ✅ RUTAS DE AUTENTICACIÓN
+// RUTAS DE AUTENTICACIÓN
 app.use('/api/auth', authRoutes);
 app.use('/api/docentes', docenteRoutes);
 app.use('/api/cursos', cursoRoutes);
@@ -89,6 +90,7 @@ app.use('/api/admins', adminRoutes);
 app.use('/api/historial', historialRoutes);
 app.use('/api/periodos', periodoRoutes);
 app.use('/api/chatbot', chatbotRoutes);
+app.use('/api/jornadas', jornadaRoutes); 
 // ============================================
 // MANEJO DE ERRORES GLOBAL
 // ============================================

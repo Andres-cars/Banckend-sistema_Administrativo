@@ -8,6 +8,7 @@ import {
   deleteDocente,
   search,
   resetPassword,
+  reactivar,
 } from '../controller/docente.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 import { isAdmin } from '../middlewares/role.middleware.js';
@@ -23,7 +24,8 @@ router.get('/search', isAdmin, search);
 router.get('/:id', isAdmin, getById);
 router.post('/', isAdmin, create);
 router.put('/:id', isAdmin, update);
-router.put('/:id/password', isAdmin, resetPassword); 
+router.put('/:id/password', isAdmin, resetPassword);
+router.patch('/:id/reactivar', isAdmin, reactivar); // alta de un docente desactivado
 router.delete('/:id', isAdmin, deleteDocente);
 
 export default router;

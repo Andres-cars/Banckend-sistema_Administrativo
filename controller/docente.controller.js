@@ -3,10 +3,10 @@ import DocenteService from '../services/docente.service.js';
 
 const docenteService = new DocenteService();
 
-// 📋 Listar todos los docentes
+// 📋 Listar docentes (?todos=true incluye los desactivados)
 export const getAll = async (req, res) => {
   try {
-    const docentes = await docenteService.getAll();
+    const docentes = await docenteService.getAll(req.query.todos === 'true');
     return res.json({
       success: true,
       data: docentes,
@@ -37,12 +37,12 @@ export const getById = async (req, res) => {
   }
 };
 
-// 📝 Crear un nuevo docente (con usuario automático)
+// 📝 Crear un nuevo docente (con usuario opcional)
 export const create = async (req, res) => {
   try {
     const { nombres, apellidos, identificacion, especialidad, usuario, password } = req.body;
 
-    if (!nombres || !apellidos) {
+    if (!nombres?.trim() || !apellidos?.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Nombres y apellidos son obligatorios',
@@ -65,6 +65,7 @@ export const create = async (req, res) => {
       });
     }
 
+    // ✅ A3.2: la identificación (obligatoria, cédula o pasaporte, única) se valida en el servicio
     const docente = await docenteService.create({
       nombres,
       apellidos,
@@ -93,6 +94,13 @@ export const update = async (req, res) => {
     const { id } = req.params;
     const { nombres, apellidos, identificacion, especialidad } = req.body;
 
+    if ((nombres !== undefined && !String(nombres).trim()) || (apellidos !== undefined && !String(apellidos).trim())) {
+      return res.status(400).json({
+        success: false,
+        message: 'Nombres y apellidos son obligatorios',
+      });
+    }
+
     const docente = await docenteService.update(Number(id), {
       nombres,
       apellidos,
@@ -113,7 +121,7 @@ export const update = async (req, res) => {
   }
 };
 
-// 🗑️ Eliminar (desactivar) un docente
+// 🗑️ Desactivar un docente (✅ A3.2: avisa si tiene cargas horarias activas)
 export const deleteDocente = async (req, res) => {
   try {
     const { id } = req.params;
@@ -125,16 +133,33 @@ export const deleteDocente = async (req, res) => {
   } catch (error) {
     return res.status(400).json({
       success: false,
-      message: error.message || 'Error al eliminar docente',
+      message: error.message || 'Error al desactivar docente',
     });
   }
 };
 
-// 🔍 Buscar docentes
+// ♻️ Reactivar un docente desactivado (✅ A3.2)
+export const reactivar = async (req, res) => {
+  try {
+    const docente = await docenteService.reactivar(Number(req.params.id));
+    return res.json({
+      success: true,
+      message: 'Docente reactivado correctamente',
+      data: docente,
+    });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: error.message || 'Error al reactivar docente',
+    });
+  }
+};
+
+// 🔍 Buscar docentes por nombre, apellido o identificación
 export const search = async (req, res) => {
   try {
     const { termino } = req.query;
-    if (!termino) {
+    if (!termino || !String(termino).trim()) {
       return await getAll(req, res);
     }
     const docentes = await docenteService.search(termino);
@@ -150,7 +175,6 @@ export const search = async (req, res) => {
     });
   }
 };
-
 
 // 🔑 Restablecer contraseña de un docente (solo ADMIN)
 export const resetPassword = async (req, res) => {
