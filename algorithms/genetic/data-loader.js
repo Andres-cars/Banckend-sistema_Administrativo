@@ -1,4 +1,3 @@
-// algorithms/genetic/data-loader.js
 import CargaHoraria from '../../models/cargaHoraria.model.js';
 import Aula from '../../models/aula.model.js';
 import Disponibilidad from '../../models/disponibilidad.model.js';
@@ -7,14 +6,14 @@ import Curso from '../../models/curso.model.js';
 import Horario from '../../models/horario.model.js';
 import DetalleHorario from '../../models/detalleHorario.model.js';
 import { nombreCurso } from '../../utils/curso.js';
+import { sumarHoras, horasEsperadasCurso } from '../../utils/cargas.js'; 
 
-// la escuela (Inicial a 7mo) y el colegio (8vo a 3ro BGU) son secciones distintas
+
 export function seccionDe(tipoEducacion) {
   return tipoEducacion === 'ESCUELA' ? 'ESCUELA' : 'COLEGIO';
 }
 
-// de cada curso solo cuenta UN horario vigente (el publicado o, si no hay, el más reciente).
-// Así las versiones viejas o de prueba no bloquean dos veces a los mismos docentes.
+
 export function elegirHorariosVigentes(horarios, detalles, escenario = 'General') {
   const horarioPorId = new Map(horarios.map(h => [h.id, h]));
   const horariosPorCurso = new Map(); // cursoId -> Set(horarioId)
@@ -37,9 +36,7 @@ export function elegirHorariosVigentes(horarios, detalles, escenario = 'General'
   return vigentePorCurso;
 }
 
-// escenario "Sin <materia>". Quita una materia del curso y suma sus horas a la materia
-//    de reemplazo (solo en memoria: las cargas horarias de la base NO se modifican).
-//    La materia de reemplazo puede tener hasta 3 horas el mismo día (RB-02 ampliada).
+
 export const MAX_HORAS_REEMPLAZO = 3;
 
 export function aplicarEscenario(cargas, opciones = null) {
@@ -77,7 +74,7 @@ export function aplicarEscenario(cargas, opciones = null) {
 
 export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, opcionesEscenario = null) {
   
-  // 1. Cargar cargas horarias (Si hay cursoId, filtramos solo ese curso)
+  
   const whereCarga = { periodo_id: periodoId, estado: true };
   if (cursoId) {
     whereCarga.curso_id = cursoId;
@@ -96,7 +93,7 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     throw new Error('No hay cargas horarias registradas para este curso o período');
   }
 
-  //  un docente desactivado no recibe clases; sus cargas deben pasar a otro docente
+  
   const conDocenteInactivo = cargasBase.filter((c) => c.docente && c.docente.estado === false);
   if (conDocenteInactivo.length > 0) {
     const detalle = [...new Set(conDocenteInactivo.map(
@@ -104,20 +101,22 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     throw new Error(`Hay cargas horarias asignadas a docentes desactivados: ${detalle}. Asígnalas a otro docente antes de generar.`);
   }
 
-  // ✅ HU-14: aplicar el escenario (General o "Sin <materia>")
+  
   const { cargas, escenario: datosEscenario, maxHorasDia } = aplicarEscenario(cargasBase, opcionesEscenario);
   const escenario = datosEscenario.nombre;
 
-  // 2. Determinar el tipo de educación del curso
+  
   let tipoEducacion = 'BASICA';
+  let cursoGenerado = null;
   if (cursoId) {
     const curso = await Curso.findByPk(cursoId);
+    cursoGenerado = curso;
     tipoEducacion = curso?.tipo_educacion || 'BASICA';
   } else {
     tipoEducacion = cargas[0].curso?.tipo_educacion || 'BASICA';
   }
 
-  // 3. Cargar los bloques horarios reales de la base de datos
+  
   const bloquesDB = await BloqueHorario.findAll({
     where: { 
       tipo_educacion: tipoEducacion,
@@ -132,10 +131,24 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     fin: b.hora_fin.substring(0, 5),
   }));
 
-  // 4. Cargar aulas
+  
+  if (cursoId) {
+    const horasCurso = sumarHoras(cargas);
+    const esperadas = horasEsperadasCurso(bloques.length);
+    if (horasCurso !== esperadas) {
+      const nombre = nombreCurso(cursoGenerado || cargas[0]?.curso) || 'El curso';
+      const n = Math.abs(esperadas - horasCurso);
+      const diferencia = horasCurso < esperadas
+        ? `${n === 1 ? 'falta' : 'faltan'} ${n} h`
+        : `${n === 1 ? 'sobra' : 'sobran'} ${n} h`;
+      throw new Error(`${nombre} tiene ${horasCurso} h en sus cargas horarias y su jornada tiene ${esperadas} períodos semanales (${bloques.length} por día): ${diferencia}. Corrige las cargas horarias antes de generar.`);
+    }
+  }
+
+  
   const aulas = await Aula.findAll({ where: { estado: true } });
 
-  // 5. Cargar disponibilidades docentes
+  
   const disponibilidadesRaw = await Disponibilidad.findAll({
     where: { disponible: true },
   });
@@ -147,12 +160,7 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
     horaFin: d.hora_fin,
   }));
 
-  // =========================================================
-  // 6. Cargar horarios ocupados de OTROS cursos
-  //    mismo período y una sola versión por curso
-  //     de cada curso se toma primero su versión del MISMO escenario;
-  //       si no tiene, la que corresponda de otro escenario (así no se cruzan al publicar)
-  // =========================================================
+  
   const horariosGuardados = await Horario.findAll({
     where: { periodo_id: periodoId, estado: true }
   });
@@ -163,16 +171,14 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
   if (horarioIds.length > 0) {
     const detallesGuardados = await DetalleHorario.findAll({
       where: { horario_id: horarioIds },
-      include: [{ association: 'carga_horaria', include: [{ association: 'curso' }] }] // ✅ curso para saber su sección
+      include: [{ association: 'carga_horaria', include: [{ association: 'curso' }] }] 
     });
 
     const nombreHorario = new Map(horariosGuardados.map(h => [h.id, h.nombre]));
     const vigentePorCurso = elegirHorariosVigentes(horariosGuardados, detallesGuardados, escenario);
 
     for (const d of detallesGuardados) {
-      // solo el horario vigente de cada curso ocupa a sus docentes
       if (vigentePorCurso.get(d.carga_horaria.curso_id) !== d.horario_id) continue;
-      // El horario anterior del mismo curso no ocupa a sus docentes: se va a reemplazar
       if (cursoId && d.carga_horaria.curso_id === Number(cursoId)) continue;
       const cursoOcupado = d.carga_horaria.curso;
       const seccionOcupada = seccionDe(cursoOcupado?.tipo_educacion);
@@ -186,8 +192,6 @@ export async function cargarDatos(periodoId = 1, jornadaId = 1, cursoId = null, 
         seccion: seccionOcupada,
         curso: nombreCurso(cursoOcupado), 
         horario: nombreHorario.get(d.horario_id) || '',
-        // Si se genera un curso del COLEGIO y esta clase es de la ESCUELA,
-        // el colegio tiene prioridad: el cruce no bloquea, solo se avisa.
         cruceBlando: seccionDe(tipoEducacion) === 'COLEGIO' && seccionOcupada === 'ESCUELA',
       });
     }

@@ -8,6 +8,7 @@ import {
   deleteCarga,
   getByDocente,
   getByCurso,
+  getResumen, 
 } from '../controller/cargaHoraria.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 import { isAdmin } from '../middlewares/role.middleware.js';
@@ -19,6 +20,7 @@ router.use(verifyToken);
 
 // Rutas para administradores
 router.get('/', isAdmin, getAll);
+router.get('/resumen', isAdmin, getResumen); 
 router.get('/docente/:docenteId', isAdmin, getByDocente);
 router.get('/curso/:cursoId', isAdmin, getByCurso);
 router.get('/:id', isAdmin, getById);

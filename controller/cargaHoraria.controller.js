@@ -1,11 +1,23 @@
-// src/controllers/cargaHoraria.controller.js
 import CargaHorariaService from '../services/cargaHoraria.service.js';
-import HistorialService from '../services/historial.service.js'; // ✅ RN-12
+import HistorialService from '../services/historial.service.js'; 
 
 const cargaService = new CargaHorariaService();
-const historial = new HistorialService(); // ✅ RN-12
+const historial = new HistorialService(); 
 
-// 📋 Listar cargas horarias
+
+const responderError = (res, error, mensaje) => res.status(error.requiereConfirmacion ? 409 : 400).json({
+  success: false,
+  requiereConfirmacion: !!error.requiereConfirmacion,
+  detalle: error.detalle || null,
+  message: error.message || mensaje,
+});
+
+
+const avisoExceso = (r) => (r.superaMaximo
+  ? ` Atención: el docente queda con ${r.totalDocente} h (máximo ${r.maximo} h).`
+  : '');
+
+
 export const getAll = async (req, res) => {
   try {
     const cargas = await cargaService.getAll();
@@ -22,7 +34,21 @@ export const getAll = async (req, res) => {
   }
 };
 
-// 🔍 Obtener carga por ID
+
+export const getResumen = async (req, res) => {
+  try {
+    const periodoId = req.query.periodo_id ? Number(req.query.periodo_id) : null;
+    const data = await cargaService.resumen(periodoId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(400).json({
+      success: false,
+      message: error.message || 'Error al calcular los totales de horas',
+    });
+  }
+};
+
+
 export const getById = async (req, res) => {
   try {
     const { id } = req.params;
@@ -39,89 +65,84 @@ export const getById = async (req, res) => {
   }
 };
 
-// 📝 Crear carga horaria
+
 export const create = async (req, res) => {
   try {
-    const { docente_id, asignatura_id, curso_id, periodo_id, horas_semanales } = req.body;
+    const { docente_id, asignatura_id, curso_id, periodo_id, horas_semanales, confirmarExceso } = req.body;
 
-    if (!docente_id || !asignatura_id || !curso_id || !periodo_id || !horas_semanales) {
-      return res.status(400).json({
-        success: false,
-        message: 'Todos los campos son obligatorios',
-      });
-    }
+    const resultado = await cargaService.create(
+      { docente_id, asignatura_id, curso_id, periodo_id, horas_semanales },
+      { confirmarExceso: confirmarExceso === true },
+    );
+    const { carga } = resultado;
 
-    const carga = await cargaService.create({
-      docente_id,
-      asignatura_id,
-      curso_id,
-      periodo_id,
-      horas_semanales,
-    });
-
-    // ✅ RN-12: registrar en el historial
+    
     const nueva = await cargaService.getById(carga.id);
     await historial.registrar({
       usuarioId: req.user?.id,
       tabla: 'cargas_horarias',
       registroId: carga.id,
       accion: 'CREAR',
-      descripcion: `Creó la carga: ${historial.describirCarga(nueva)}`,
+      descripcion: `${resultado.reactivada ? 'Reactivó' : 'Creó'} la carga: ${historial.describirCarga(nueva)}`
+        + (resultado.superaMaximo ? ` (docente con ${resultado.totalDocente} h, confirmado)` : ''),
     });
 
     return res.status(201).json({
       success: true,
-      message: 'Carga horaria creada correctamente',
+      message: 'Carga horaria creada correctamente.' + avisoExceso(resultado),
       data: carga,
+      totalDocente: resultado.totalDocente,
+      superaMaximo: resultado.superaMaximo,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message || 'Error al crear carga horaria',
-    });
+    return responderError(res, error, 'Error al crear carga horaria');
   }
 };
 
-// ✏️ Actualizar carga horaria
+
 export const update = async (req, res) => {
   try {
     const { id } = req.params;
-      const data = req.body;
+    const { docente_id, asignatura_id, curso_id, periodo_id, horas_semanales, confirmarExceso } = req.body;
 
-    // ✅ RN-12: guardar cómo estaba antes de cambiarla
+    
     const antes = (await cargaService.getById(Number(id))).toJSON();
 
-    const carga = await cargaService.update(Number(id), data);
+    const resultado = await cargaService.update(
+      Number(id),
+      { docente_id, asignatura_id, curso_id, periodo_id, horas_semanales },
+      { confirmarExceso: confirmarExceso === true },
+    );
 
-    // ✅ RN-12: registrar en el historial qué cambió
+    
     const despues = await cargaService.getById(Number(id));
     await historial.registrar({
       usuarioId: req.user?.id,
       tabla: 'cargas_horarias',
       registroId: Number(id),
       accion: 'EDITAR',
-      descripcion: `Editó la carga ${historial.describirCarga(antes)}: ${historial.cambiosCarga(antes, despues)}`,
+      descripcion: `Editó la carga ${historial.describirCarga(antes)}: ${historial.cambiosCarga(antes, despues)}`
+        + (resultado.superaMaximo ? ` (docente con ${resultado.totalDocente} h, confirmado)` : ''),
     });
 
     return res.json({
       success: true,
-      message: 'Carga horaria actualizada correctamente',
-      data: carga,
+      message: 'Carga horaria actualizada correctamente.' + avisoExceso(resultado),
+      data: resultado.carga,
+      totalDocente: resultado.totalDocente,
+      superaMaximo: resultado.superaMaximo,
     });
   } catch (error) {
-    return res.status(400).json({
-      success: false,
-      message: error.message || 'Error al actualizar carga horaria',
-    });
+    return responderError(res, error, 'Error al actualizar carga horaria');
   }
 };
 
-// 🗑️ Eliminar carga horaria
+
 export const deleteCarga = async (req, res) => {
   try {
-        const { id } = req.params;
+    const { id } = req.params;
 
-    // ✅ RN-12: datos de la carga antes de eliminarla
+   
     const carga = await cargaService.getById(Number(id));
 
     const result = await cargaService.delete(Number(id));
@@ -145,7 +166,7 @@ export const deleteCarga = async (req, res) => {
   }
 };
 
-// 🔍 Obtener cargas por docente
+
 export const getByDocente = async (req, res) => {
   try {
     const { docenteId } = req.params;
@@ -162,7 +183,7 @@ export const getByDocente = async (req, res) => {
   }
 };
 
-// 🔍 Obtener cargas por curso
+
 export const getByCurso = async (req, res) => {
   try {
     const { cursoId } = req.params;
