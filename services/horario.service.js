@@ -1,6 +1,6 @@
 // services/horario.service.js
 import { generarHorario } from '../algorithms/genetic/genetic-algorithm.js';
-import { validarHorario } from '../algorithms/genetic/validador.js'; // ✅ HU-12
+import { validarHorario } from '../algorithms/genetic/validador.js'; 
 import Horario from '../models/horario.model.js';
 import DetalleHorario from '../models/detalleHorario.model.js';
 import CargaHoraria from '../models/cargaHoraria.model.js';
@@ -16,7 +16,7 @@ import { nombreCurso } from '../utils/curso.js';
 
 class HorarioService {
 
-  // 🧬 Generar horario con algoritmo genético
+ 
   async generar(periodoId, jornadaId, cursoId = null, escenario = null) {
     console.log('🧬 Generando horario...');
 
@@ -31,7 +31,6 @@ class HorarioService {
       tasaMutacion: 0.05,
       fitnessMinimo: 95,
     });
-    // Si faltan clases, lanzar advertencia
   if (!resultado.completo) {
     console.warn(`⚠️ ATENCIÓN: Faltan ${resultado.clasesFaltantes} clases por asignar`);
   }
@@ -39,15 +38,14 @@ class HorarioService {
     return resultado;
   }
 
-  // 💾 Guardar horario en la base de datos
-    //  validar un horario ajustado a mano (no guarda nada)
+
   async validar(periodoId, cursoId, clases, escenario = null) {
     const r = await validarHorario({ periodoId, cursoId, clases, escenario });
     const { clases: _omitidas, ...resumen } = r;   // al navegador solo le interesa el resultado
     return resumen;
   }
 
-  // 💾 Guardar horario (valida SIEMPRE en el servidor antes de guardar)
+
   async guardar(periodoId, jornadaId, nombre, clases, cursoId = null, escenario = null, usuarioId = null) {
     // Si el navegador no envía el curso, se obtiene de la primera clase
     if (!cursoId && clases.length) {
@@ -89,7 +87,7 @@ class HorarioService {
         estado: true,
       }, { transaction: transaccion });
 
-      // Se guardan las clases reconstruidas desde las cargas (no las que envió el navegador)
+
       const detalles = validacion.clases.map(c => ({
         horario_id: horario.id,
         carga_horaria_id: c.cargaHorariaId,
@@ -109,19 +107,20 @@ class HorarioService {
     }
   }
 
-  // 📋 Listar horarios
+
   async getAll() {
     return await Horario.findAll({
       where: { estado: true },
       include: [
         { model: PeriodoAcademico, as: 'periodo', attributes: ['id', 'nombre'] },
         { model: Jornada, as: 'jornada', attributes: ['id', 'nombre'] },
+        { model: Usuario, as: 'autor', attributes: ['id', 'usuario'] }, 
       ],
       order: [['id', 'DESC']],
     });
   }
 
-  // 🔍 OBTENER HORARIO CON DATOS ANIDADOS (CORREGIDO)
+
   async getById(id) {
     const horario = await Horario.findByPk(id, {
       include: [
@@ -157,7 +156,7 @@ class HorarioService {
     return horario;
   }
 
-    // 👨‍🏫 MIS CLASES: horario y carga del docente que inició sesión
+
   async getMisClases(usuarioId) {
     const usuario = await Usuario.findByPk(usuarioId, {
       include: [{ model: Docente, as: 'docente', attributes: ['id', 'nombres', 'apellidos', 'especialidad'] }],
@@ -170,7 +169,7 @@ class HorarioService {
     return this.getClasesDocente(usuario.docente);
   }
 
-  // 👨‍🏫 CLASES DE UN DOCENTE (lo usan el docente y el administrador)
+
   async getClasesDocente(docenteOId, periodoId = null) {
     const docente = typeof docenteOId === 'object'
       ? docenteOId
@@ -186,7 +185,6 @@ class HorarioService {
       : await PeriodoAcademico.findOne({ where: { estado: true }, order: [['fecha_inicio', 'DESC']] });
     const filtroPeriodo = periodo ? { periodo_id: periodo.id } : {};
 
-    // 2. Su carga horaria (solo del periodo)
     const cargas = await CargaHoraria.findAll({
       where: { docente_id: docente.id, estado: true, ...filtroPeriodo },
       include: [
@@ -200,7 +198,6 @@ class HorarioService {
     let clases = [];
 
     if (cargas.length > 0) {
-      // 3. Sus clases en los horarios guardados (solo activos y PUBLICADOS - HU-13)
       const detalles = await DetalleHorario.findAll({
         where: { carga_horaria_id: [...cargaPorId.keys()] },
         include: [
@@ -210,7 +207,7 @@ class HorarioService {
         order: [['horario_id', 'DESC']],
       });
 
-      // 4. Si un curso tiene varios horarios guardados, usar solo el más reciente
+
       const horarioVigentePorCurso = new Map();
       for (const d of detalles) {
         const cursoId = cargaPorId.get(d.carga_horaria_id).curso_id;
@@ -242,7 +239,7 @@ class HorarioService {
 
     // 5. Respuesta
     return {
-      periodo: periodo ? { id: periodo.id, nombre: periodo.nombre } : null, // ✅ periodo mostrado
+      periodo: periodo ? { id: periodo.id, nombre: periodo.nombre } : null, 
       docente: {
         id: docente.id,
         nombres: docente.nombres,
@@ -253,7 +250,7 @@ class HorarioService {
         id: c.id,
         asignatura: c.asignatura?.nombre || '',
         codigo: c.asignatura?.codigo || '',
-        curso: nombreCurso(c.curso), // ✅ A3.3: nombre único (RN-02)
+        curso: nombreCurso(c.curso), 
         nivel: c.curso?.nivel || '',
         horas_semanales: c.horas_semanales,
       })),
@@ -262,9 +259,7 @@ class HorarioService {
     };
   }
 
-  // 📢 HU-13: Publicar / retirar un horario
-  // Al publicar, se retira el que estaba publicado antes para el mismo curso
-  // (así siempre hay una sola versión oficial por curso).
+  
   async cambiarPublicacion(id, publicado) {
     const horario = await Horario.findByPk(id);
     if (!horario || !horario.estado) {
@@ -276,7 +271,6 @@ class HorarioService {
       let retirados = [];
 
       if (publicado) {
-        // Cursos que tiene este horario
         const detalles = await DetalleHorario.findAll({
           where: { horario_id: id },
           include: [{ model: CargaHoraria, as: 'carga_horaria', attributes: ['curso_id'] }],
@@ -285,7 +279,6 @@ class HorarioService {
         const cursoIds = [...new Set(detalles.map(d => d.carga_horaria?.curso_id).filter(Boolean))];
 
         if (cursoIds.length) {
-          // Otros horarios publicados de esos mismos cursos
           const otros = await DetalleHorario.findAll({
             attributes: ['horario_id'],
             include: [
@@ -320,7 +313,7 @@ class HorarioService {
     }
   }
 
-  // 🗑️ Eliminar horario
+  
   async delete(id) {
     const horario = await Horario.findByPk(id);
     if (!horario) {
